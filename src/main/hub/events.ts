@@ -107,6 +107,9 @@ export class EventMapper {
   }
 
   private permissionCard(session: Session, ev: any): void {
+    // AskUserQuestion triggers its own PermissionRequest; the question card
+    // (from PreToolUse) is the actionable one — don't clobber it.
+    if (ev.tool_name === 'AskUserQuestion') return
     const tool = String(ev.tool_name ?? 'a tool')
     const detail = describeToolInput(tool, ev.tool_input)
 

@@ -1,9 +1,30 @@
 import { execFile } from 'node:child_process'
+import fs from 'node:fs'
 import os from 'node:os'
+import path from 'node:path'
 import type { Card, CardOption, Session } from './types'
 import type { Store } from './store'
 
 const HAIKU = 'claude-haiku-4-5-20251001'
+
+/** The app may be launched from Finder with a bare PATH — find claude anyway. */
+function resolveClaudeBin(): string {
+  const candidates = [
+    path.join(os.homedir(), '.local', 'bin', 'claude'),
+    '/opt/homebrew/bin/claude',
+    '/usr/local/bin/claude'
+  ]
+  for (const c of candidates) {
+    try {
+      fs.accessSync(c, fs.constants.X_OK)
+      return c
+    } catch {
+      /* next */
+    }
+  }
+  return 'claude' // hope PATH has it
+}
+const CLAUDE_BIN = resolveClaudeBin()
 const LLM_TIMEOUT = 60_000
 const MAX_CONCURRENT = 2
 
@@ -45,7 +66,7 @@ export class Llm {
   private ask(prompt: string): Promise<any> {
     return new Promise((resolve, reject) => {
       execFile(
-        'claude',
+        CLAUDE_BIN,
         ['--model', HAIKU, '-p', prompt],
         {
           timeout: LLM_TIMEOUT,

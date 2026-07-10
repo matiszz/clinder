@@ -40,6 +40,37 @@ function main(): void {
     }
   })
 
+  const answerCard = async (
+    cardId: string,
+    optionKey: string,
+    typedText?: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const card = store.getCard(cardId)
+    if (!card || card.status !== 'pending') return { ok: false, error: 'card is gone' }
+    const session = store.getSession(card.sessionKey)
+    if (!session || session.ended) return { ok: false, error: 'session ended' }
+
+    const option = card.options.find((o) => o.key === optionKey)
+    if (!option) return { ok: false, error: 'unknown option' }
+
+    let action: InjectAction = option.action
+    if (action.type === 'text') {
+      const text = action.text || typedText || ''
+      if (!text.trim()) return { ok: false, error: 'needs-text' } // renderer opens the input box
+      action = { type: 'text', text }
+    }
+
+    try {
+      await injector.inject(session, action)
+      if (action.type === 'focus') return { ok: true } // looking ≠ answering; card stays
+      store.resolveCard(card.id, labelFor(option, action))
+      return { ok: true }
+    } catch (err: any) {
+      store.setCardError(card.id, err.message)
+      return { ok: false, error: err.message }
+    }
+  }
+
   const togglePanel = (): void => {
     if (!panel) return
     if (panel.isVisible() && panel.isFocused()) {
@@ -65,7 +96,9 @@ function main(): void {
         if (!panel || !panel.isVisible()) return null
         const img = await panel.webContents.capturePage()
         return img.toPNG()
-      }
+      },
+      getState: () => store.snapshot(),
+      answer: (req) => answerCard(req.cardId, req.optionKey, req.typedText)
     })
 
     panel = createPanel()
@@ -120,34 +153,8 @@ function main(): void {
     }
   })
 
-  ipcMain.handle(
-    'answer',
-    async (_e, cardId: string, optionKey: string, typedText?: string) => {
-      const card = store.getCard(cardId)
-      if (!card || card.status !== 'pending') return { ok: false, error: 'card is gone' }
-      const session = store.getSession(card.sessionKey)
-      if (!session || session.ended) return { ok: false, error: 'session ended' }
-
-      const option = card.options.find((o) => o.key === optionKey)
-      if (!option) return { ok: false, error: 'unknown option' }
-
-      let action: InjectAction = option.action
-      if (action.type === 'text') {
-        const text = action.text || typedText || ''
-        if (!text.trim()) return { ok: false, error: 'needs-text' } // renderer opens the input box
-        action = { type: 'text', text }
-      }
-
-      try {
-        await injector.inject(session, action)
-        if (action.type === 'focus') return { ok: true } // looking ≠ answering; card stays
-        store.resolveCard(card.id, labelFor(option, action))
-        return { ok: true }
-      } catch (err: any) {
-        store.setCardError(card.id, err.message)
-        return { ok: false, error: err.message }
-      }
-    }
+  ipcMain.handle('answer', (_e, cardId: string, optionKey: string, typedText?: string) =>
+    answerCard(cardId, optionKey, typedText)
   )
 }
 

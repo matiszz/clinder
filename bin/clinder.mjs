@@ -75,7 +75,10 @@ function install() {
 
   const settings = readSettings()
   settings.hooks = settings.hooks ?? {}
-  const command = `node "${hookPath}"`
+  // Hooks run under /bin/sh with a minimal PATH (no nvm, no homebrew), so the
+  // bare word `node` often doesn't resolve — bake in the absolute path of the
+  // node that's running this installer.
+  const command = `"${process.execPath}" "${hookPath}"`
 
   for (const { event, matcher } of HOOK_EVENTS) {
     const groups = (settings.hooks[event] ?? []).filter((g) => !isClinderGroup(g))

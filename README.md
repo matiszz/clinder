@@ -80,3 +80,7 @@ what's waiting; DND mode accumulates silently.
 ```bash
 node bin/clinder.mjs uninstall     # removes hooks (local); same command on the remote box
 ```
+
+## Credits
+
+The design pass follows [emilkowalski/skills](https://github.com/emilkowalski/skills) `apple-design` (MIT), vendored at `.claude/skills/apple-design/`.

@@ -6,8 +6,15 @@ const EXEC_TIMEOUT = 8000
 function run(cmd: string, args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
     execFile(cmd, args, { timeout: EXEC_TIMEOUT }, (err, _stdout, stderr) => {
-      if (err) reject(new Error(`${cmd} failed: ${stderr || err.message}`))
-      else resolve()
+      if (err) {
+        // ssh chatters Warnings (known-hosts, forwarding) that aren't the failure
+        const reason = (stderr || err.message)
+          .split('\n')
+          .filter((l) => l.trim() && !l.startsWith('Warning:'))
+          .join(' ')
+          .slice(0, 300)
+        reject(new Error(`${cmd} failed: ${reason || err.message}`))
+      } else resolve()
     })
   })
 }
@@ -79,7 +86,15 @@ async function tmuxSend(session: Session, keyArgs: string[]): Promise<void> {
   if (session.remote) {
     // ssh joins args with spaces and runs them through the remote shell — quote each.
     const remoteCmd = ['tmux', ...tmuxArgs(pane, keyArgs)].map(shellQuote).join(' ')
-    await run('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', session.host, remoteCmd])
+    await run('ssh', [
+      '-o', 'BatchMode=yes',
+      '-o', 'ConnectTimeout=5',
+      // the user's config adds the clinder RemoteForward to this host; a
+      // second connection would collide with the live tunnel — don't forward
+      '-o', 'ClearAllForwardings=yes',
+      session.host,
+      remoteCmd
+    ])
   } else {
     await run('tmux', tmuxArgs(pane, keyArgs))
   }
@@ -119,7 +134,7 @@ export class Injector {
     if (action.type === 'option') {
       const digit = String(action.index)
       if (viaTmux) {
-        await tmuxSend(session, ['-l', digit])
+        await tmuxSend(session, ['-l', '--', digit])
         if (this.config.enterAfterDigit) {
           await sleep(150)
           await tmuxSend(session, ['Enter'])
@@ -139,7 +154,7 @@ export class Injector {
       const text = action.text.replace(/[\r\n]+/g, ' ').trim()
       if (!text) throw new Error('empty text')
       if (viaTmux) {
-        await tmuxSend(session, ['-l', text])
+        await tmuxSend(session, ['-l', '--', text])
         await sleep(200) // let the TUI ingest the burst before submitting
         await tmuxSend(session, ['Enter'])
       } else {
@@ -162,7 +177,7 @@ export class Injector {
       // Open a fresh iTerm2 window attached to the tmux session that owns the pane.
       const pane = session.tmuxPane
       const inner = `S=$(tmux display-message -p -t "${pane}" "#S"); tmux select-window -t "${pane}"; tmux select-pane -t "${pane}"; exec tmux attach -t "$S"`
-      const sshCmd = `ssh -t ${session.host} ${shellQuote(inner)}`
+      const sshCmd = `ssh -t -o ClearAllForwardings=yes ${session.host} ${shellQuote(inner)}`
       const script = `
 tell application "iTerm2"
   create window with default profile command ${appleScriptString(sshCmd)}

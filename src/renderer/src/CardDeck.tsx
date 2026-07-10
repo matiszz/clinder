@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { motion, useMotionValue, useTransform } from 'motion/react'
+import { motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import type { Card, CardOption, Session } from './types'
 import { ago, sessionLabel } from './types'
 
@@ -29,9 +29,11 @@ export function CardDeck({
   const [exitDir, setExitDir] = useState<Dir | null>(null)
   const [hoverDir, setHoverDir] = useState<Dir | null>(null)
 
+  const reducedMotion = useReducedMotion()
   const x = useMotionValue(0)
   const y = useMotionValue(0)
-  const rotate = useTransform(x, [-240, 240], [-14, 14])
+  // gentle tilt, like a card held loosely — not a fling warning
+  const rotate = useTransform(x, [-240, 240], reducedMotion ? [0, 0] : [-8, 8])
 
   // New top card → clean slate.
   useEffect(() => {
@@ -147,12 +149,21 @@ export function CardDeck({
         style={{ x, y, rotate, zIndex: 5 }}
         drag={!busy && !typing && !sheet}
         dragSnapToOrigin
+        whileDrag={reducedMotion ? undefined : { scale: 1.015 }} /* lifted, in hand */
         onDrag={onDrag}
         onDragEnd={onDragEnd}
         animate={
           vec
-            ? { x: vec.x * 640, y: vec.y * 760, opacity: 0, transition: { duration: 0.28 } }
-            : { x: 0, y: 0, opacity: 1 }
+            ? reducedMotion
+              ? { opacity: 0, transition: { duration: 0.18, ease: 'easeOut' } }
+              : {
+                  x: vec.x * 640,
+                  y: vec.y * 760,
+                  opacity: 0,
+                  // spring picks up the drag's live velocity — no seam at release
+                  transition: { type: 'spring', bounce: 0, duration: 0.45 }
+                }
+            : { x: 0, y: 0, opacity: 1, transition: { type: 'spring', bounce: 0, duration: 0.4 } }
         }
       >
         <div className="card-session">
@@ -171,7 +182,9 @@ export function CardDeck({
           <p className="card-recap pending">summarizing…</p>
         )}
         {top.error && (
-          <p className="card-error">couldn’t type into the terminal: {top.error}</p>
+          <p className="card-error">
+            Couldn’t reach that terminal ({top.error}) — “go to terminal” will take you there.
+          </p>
         )}
         {busy && <p className="card-busy">typing into terminal…</p>}
 

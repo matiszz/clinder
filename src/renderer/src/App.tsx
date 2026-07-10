@@ -1,8 +1,37 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CardDeck } from './CardDeck'
 import { DebugDrawer } from './DebugDrawer'
-import type { HubState } from './types'
+import type { HubState, Session } from './types'
 import { ago, pendingCards, sessionLabel } from './types'
+
+/** The fleet at a glance — every live session, named, newest activity first. */
+function Board({ sessions }: { sessions: Session[] }): React.JSX.Element | null {
+  if (!sessions.length) return null
+  return (
+    <>
+      <span className="board-label">sessions</span>
+      <ul className="board">
+        {sessions.map((s) => {
+          const { emoji, name } = sessionLabel(s)
+          return (
+            <li key={s.key}>
+              <button
+                className="board-row"
+                title={`${s.cwd} — click to open this terminal`}
+                onClick={() => void window.clinder.focusSession(s.key)}
+              >
+                <span className="board-emoji">{emoji}</span>
+                <span className="board-name">{name}</span>
+                {s.remote && <span className="chip host">{s.host}</span>}
+                <span className="board-ago">{ago(s.lastEventAt)}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </>
+  )
+}
 
 export default function App(): React.JSX.Element {
   const [state, setState] = useState<HubState>({ sessions: {}, cards: [], dnd: false })
@@ -39,10 +68,10 @@ export default function App(): React.JSX.Element {
         </span>
         <button
           className={state.dnd ? 'ghost on' : 'ghost'}
-          title="Do not disturb — cards accumulate quietly"
+          title={state.dnd ? 'Do not disturb is on — cards gather quietly' : 'Turn on do not disturb'}
           onClick={toggleDnd}
         >
-          {state.dnd ? '💤' : '🔔'}
+          ☾
         </button>
         <button className="ghost" title="Hide (esc)" onClick={() => void window.clinder.hide()}>
           ✕
@@ -50,34 +79,19 @@ export default function App(): React.JSX.Element {
       </header>
 
       {cards.length > 0 ? (
-        <CardDeck cards={cards} sessions={state.sessions} />
+        <>
+          <CardDeck cards={cards} sessions={state.sessions} />
+          <div className="underboard">
+            <Board sessions={sessions} />
+          </div>
+        </>
       ) : (
         <div className="quiet">
           <div className="quiet-hero">
-            <span className="quiet-emoji">🧘</span>
-            <p>No one is waiting on you.</p>
+            <span className="quiet-emoji">🍃</span>
+            <p>Nothing needs you right now.</p>
           </div>
-          {sessions.length > 0 && (
-            <ul className="board">
-              {sessions.map((s) => {
-                const { emoji, name } = sessionLabel(s)
-                return (
-                  <li key={s.key}>
-                    <button
-                      className="board-row"
-                      title={`${s.cwd} — click to open this terminal`}
-                      onClick={() => void window.clinder.focusSession(s.key)}
-                    >
-                      <span className="board-emoji">{emoji}</span>
-                      <span className="board-name">{name}</span>
-                      {s.remote && <span className="chip host">{s.host}</span>}
-                      <span className="board-ago">{ago(s.lastEventAt)}</span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
+          <Board sessions={sessions} />
         </div>
       )}
 

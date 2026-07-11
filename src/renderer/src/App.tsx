@@ -4,27 +4,42 @@ import { DebugDrawer } from './DebugDrawer'
 import type { HubState, Session } from './types'
 import { ago, pendingCards, sessionLabel } from './types'
 
-/** The fleet at a glance — every live session, named, newest activity first. */
+/** The fleet at a glance — every live session, named, newest activity first.
+    Muted projects sink to the bottom, dimmed, and can be woken from here. */
 function Board({ sessions }: { sessions: Session[] }): React.JSX.Element | null {
   if (!sessions.length) return null
+  const ordered = [...sessions].sort((a, b) => Number(!!a.muted) - Number(!!b.muted))
   return (
     <>
       <span className="board-label">sessions</span>
       <ul className="board">
-        {sessions.map((s) => {
+        {ordered.map((s) => {
           const { emoji, name } = sessionLabel(s)
           return (
             <li key={s.key}>
-              <button
-                className="board-row"
-                title={`${s.cwd} — click to open this terminal`}
-                onClick={() => void window.clinder.focusSession(s.key)}
-              >
-                <span className="board-emoji">{emoji}</span>
-                <span className="board-name">{name}</span>
-                {s.remote && <span className="chip host">{s.host}</span>}
+              <div className={s.muted ? 'board-row muted' : 'board-row'}>
+                <button
+                  className="board-go"
+                  title={`${s.cwd} — open this terminal`}
+                  onClick={() => void window.clinder.focusSession(s.key)}
+                >
+                  <span className="board-emoji">{emoji}</span>
+                  <span className="board-name">{name}</span>
+                  {s.remote && <span className="chip host">{s.host}</span>}
+                </button>
+                <button
+                  className={s.muted ? 'chip mute-btn on' : 'chip mute-btn'}
+                  title={
+                    s.muted
+                      ? 'Muted — this project deals no cards. Click to unmute.'
+                      : 'Mute this project — it stays here, but deals no cards'
+                  }
+                  onClick={() => void window.clinder.toggleMute(s.key)}
+                >
+                  {s.muted ? 'muted' : 'mute'}
+                </button>
                 <span className="board-ago">{ago(s.lastEventAt)}</span>
-              </button>
+              </div>
             </li>
           )
         })}
@@ -96,7 +111,7 @@ export default function App(): React.JSX.Element {
       )}
 
       <footer className="panel-foot">
-        <span className="hints">← → ↑ pick · ↓ more · T type · D skip · G terminal</span>
+        <span className="hints">← → ↑ pick · ↓ more · T type · D skip · M mute · G terminal</span>
         <button className="ghost tiny" onClick={() => setShowDebug((v) => !v)} title="Event explorer">
           ⚙
         </button>

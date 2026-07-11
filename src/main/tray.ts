@@ -5,6 +5,8 @@ export interface TrayHandlers {
   onDnd: (v: boolean) => void
   onQuit: () => void
   isDnd: () => boolean
+  isLoginItem?: () => boolean
+  onLoginItem?: (v: boolean) => void
 }
 
 /**
@@ -16,22 +18,31 @@ export function createTray(h: TrayHandlers): Tray {
   tray.setTitle('🃏')
 
   const rebuild = (): void => {
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: 'Show / hide panel', click: h.onToggle, accelerator: 'Alt+Cmd+C' },
-        {
-          label: 'Do not disturb (accumulate quietly)',
-          type: 'checkbox',
-          checked: h.isDnd(),
-          click: (item) => {
-            h.onDnd(item.checked)
-            rebuild()
-          }
-        },
-        { type: 'separator' },
-        { label: 'Quit Clinder', click: h.onQuit }
-      ])
-    )
+    const items: Electron.MenuItemConstructorOptions[] = [
+      { label: 'Show / hide panel', click: h.onToggle, accelerator: 'Alt+Cmd+C' },
+      {
+        label: 'Do not disturb (accumulate quietly)',
+        type: 'checkbox',
+        checked: h.isDnd(),
+        click: (item) => {
+          h.onDnd(item.checked)
+          rebuild()
+        }
+      }
+    ]
+    if (h.isLoginItem && h.onLoginItem) {
+      items.push({
+        label: 'Start at login',
+        type: 'checkbox',
+        checked: h.isLoginItem(),
+        click: (item) => {
+          h.onLoginItem!(item.checked)
+          rebuild()
+        }
+      })
+    }
+    items.push({ type: 'separator' }, { label: 'Quit Clinder', click: h.onQuit })
+    tray.setContextMenu(Menu.buildFromTemplate(items))
   }
   rebuild()
 

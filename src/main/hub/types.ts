@@ -77,6 +77,8 @@ export interface Session {
   lastEventAt: number
   lastTail?: TranscriptTail
   ended?: boolean
+  /** derived from the persistent mute rules at snapshot time */
+  muted?: boolean
 }
 
 export interface HubState {

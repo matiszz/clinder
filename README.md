@@ -35,10 +35,15 @@ seven times.
 
 ```bash
 npm install
-npm run dev            # starts the menu-bar app + hub
+npm run install-app    # builds Clinder.app into /Applications and launches it
 node bin/clinder.mjs install       # wires hooks into ~/.claude/settings.json (backs up first)
 node bin/clinder.mjs doctor --send-test
 ```
+
+The installed app lives in the menu bar (🃏), starts at login (toggle in the
+tray menu), and needs no terminal. For hacking on clinder itself, `npm run dev`
+runs the same thing with hot reload — quit one before starting the other; they
+share port 8787.
 
 Restart any already-running claude sessions to activate their hooks.
 First injection triggers a macOS prompt: allow the app to control iTerm2.
@@ -68,8 +73,15 @@ Reconnect your ssh sessions and verify from the remote box:
 | `1-9` | pick option n |
 | `T` | type a custom steer into the session |
 | `D` | skip the card |
+| `M` | mute the project behind this card |
 | `G` | jump to that terminal |
 | `⌥⌘C` | show/hide the panel |
+
+**Muting**: hover a session on the board and click `mute` (or press `M` on its
+card). A muted project stays on the board but deals no cards, doesn't count in
+the badge, and never pops the panel. The rule is `host + project directory`,
+persisted in `~/.clinder/config.json`, so it sticks across restarts and across
+new sessions in that project. Unmute from the board.
 
 Cards clear themselves if you answer in the terminal directly (the
 `UserPromptSubmit` hook tells the hub you're driving). The tray badge counts

@@ -101,11 +101,20 @@ function main(): void {
       answer: (req) => answerCard(req.cardId, req.optionKey, req.typedText)
     })
 
+    // Installed app: start at login by default, once — the user's later choice
+    // (tray menu or System Settings) always wins.
+    if (app.isPackaged && !store.loginItemInitialized) {
+      app.setLoginItemSettings({ openAtLogin: true })
+      store.markLoginItemInitialized()
+    }
+
     panel = createPanel()
     tray = createTray({
       onToggle: togglePanel,
       onDnd: (v) => store.setDnd(v),
       isDnd: () => store.dnd,
+      isLoginItem: app.isPackaged ? () => app.getLoginItemSettings().openAtLogin : undefined,
+      onLoginItem: app.isPackaged ? (v) => app.setLoginItemSettings({ openAtLogin: v }) : undefined,
       onQuit: () => {
         app.quit()
       }
@@ -141,6 +150,7 @@ function main(): void {
   })
   ipcMain.handle('hide-panel', () => panel?.hide())
   ipcMain.handle('dismiss', (_e, cardId: string) => store.dismissCard(cardId))
+  ipcMain.handle('toggle-mute', (_e, sessionKey: string) => store.toggleMute(sessionKey))
 
   ipcMain.handle('focus-session', async (_e, sessionKey: string) => {
     const session = store.getSession(sessionKey)

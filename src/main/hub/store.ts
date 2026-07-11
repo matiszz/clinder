@@ -8,6 +8,14 @@ import type { Card, DebugEvent, HubState, Session } from './types'
 const CLINDER_DIR = path.join(os.homedir(), '.clinder')
 const STATE_FILE = path.join(CLINDER_DIR, 'state.json')
 const TOKEN_FILE = path.join(CLINDER_DIR, 'token')
+const CONFIG_FILE = path.join(CLINDER_DIR, 'config.json')
+
+interface Config {
+  /** mute rules: `${host}|${cwd}` — a project on a machine, not a session id,
+      so muting survives session restarts */
+  muted: string[]
+  loginItemInitialized?: boolean
+}
 
 export function clinderDir(): string {
   fs.mkdirSync(CLINDER_DIR, { recursive: true })
@@ -36,12 +44,71 @@ export class Store extends EventEmitter {
   private sessions = new Map<string, Session>()
   private cards: Card[] = []
   private debugEvents: DebugEvent[] = []
+  private config: Config = { muted: [] }
   dnd = false
   private saveTimer: NodeJS.Timeout | null = null
 
   constructor() {
     super()
     this.load()
+    this.loadConfig()
+  }
+
+  private loadConfig(): void {
+    try {
+      const raw = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))
+      this.config = { muted: [], ...raw }
+    } catch {
+      /* first run */
+    }
+  }
+
+  private saveConfig(): void {
+    try {
+      clinderDir()
+      fs.writeFileSync(CONFIG_FILE, JSON.stringify(this.config, null, 2) + '\n')
+    } catch (err) {
+      console.error('[store] config persist failed:', err)
+    }
+  }
+
+  // ---- muting ----
+
+  private muteKey(s: Pick<Session, 'host' | 'cwd'>): string {
+    return `${s.host}|${s.cwd}`
+  }
+
+  isMutedSession(s: Pick<Session, 'host' | 'cwd'>): boolean {
+    return this.config.muted.includes(this.muteKey(s))
+  }
+
+  /** Toggle mute for the project behind this session. Returns the new state. */
+  toggleMute(sessionKey: string): boolean {
+    const s = this.sessions.get(sessionKey)
+    if (!s) return false
+    const key = this.muteKey(s)
+    const muted = !this.config.muted.includes(key)
+    this.config.muted = muted
+      ? [...this.config.muted, key]
+      : this.config.muted.filter((k) => k !== key)
+    this.saveConfig()
+    if (muted) {
+      // silence everything already queued from any session of that project
+      for (const other of this.sessions.values()) {
+        if (this.muteKey(other) === key) this.clearSessionCards(other.key)
+      }
+    }
+    this.changed()
+    return muted
+  }
+
+  get loginItemInitialized(): boolean {
+    return !!this.config.loginItemInitialized
+  }
+
+  markLoginItemInitialized(): void {
+    this.config.loginItemInitialized = true
+    this.saveConfig()
   }
 
   private load(): void {
@@ -71,8 +138,11 @@ export class Store extends EventEmitter {
   }
 
   snapshot(): HubState {
+    // muted is derived from config at snapshot time so the flag is always fresh
+    const sessions: Record<string, Session> = {}
+    for (const [k, s] of this.sessions) sessions[k] = { ...s, muted: this.isMutedSession(s) }
     return {
-      sessions: Object.fromEntries(this.sessions),
+      sessions,
       cards: this.cards,
       dnd: this.dnd
     }

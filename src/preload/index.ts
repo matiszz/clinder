@@ -6,6 +6,7 @@ const api = {
   answer: (cardId: string, optionKey: string, typedText?: string) =>
     ipcRenderer.invoke('answer', cardId, optionKey, typedText),
   dismiss: (cardId: string) => ipcRenderer.invoke('dismiss', cardId),
+  toggleMute: (sessionKey: string) => ipcRenderer.invoke('toggle-mute', sessionKey),
   focusSession: (sessionKey: string) => ipcRenderer.invoke('focus-session', sessionKey),
   toggleDnd: () => ipcRenderer.invoke('toggle-dnd'),
   hide: () => ipcRenderer.invoke('hide-panel'),

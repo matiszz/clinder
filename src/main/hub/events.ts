@@ -68,6 +68,9 @@ export class EventMapper {
   }
 
   private push(session: Session, card: Card): void {
+    // muted projects stay on the board (fresh recency, name) but never deal
+    // cards, never badge, never pop the panel
+    if (this.store.isMutedSession(session)) return
     this.store.addCard(card)
     this.onNewCard(card, session)
   }

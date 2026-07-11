@@ -32,6 +32,7 @@ export interface Session {
   emoji?: string
   lastEventAt: number
   ended?: boolean
+  muted?: boolean
 }
 
 export interface HubState {
@@ -52,6 +53,7 @@ declare global {
       getDebug: () => Promise<any[]>
       answer: (cardId: string, optionKey: string, typedText?: string) => Promise<AnswerResult>
       dismiss: (cardId: string) => Promise<void>
+      toggleMute: (sessionKey: string) => Promise<boolean>
       focusSession: (sessionKey: string) => Promise<AnswerResult>
       toggleDnd: () => Promise<boolean>
       hide: () => Promise<void>

@@ -98,7 +98,10 @@ export function CardDeck({
         const option = top.options[Number(e.key) - 1]
         if (option) void act(option, undefined, 1)
       } else if (e.key === 't' || e.key === 'T') setTyping(true)
-      else if (e.key === 'd' || e.key === 'D' || e.key === 'Backspace') {
+      else if (e.key === 'm' || e.key === 'M') {
+        setExitDir(3)
+        void window.clinder.toggleMute(top.sessionKey)
+      } else if (e.key === 'd' || e.key === 'D' || e.key === 'Backspace') {
         setExitDir(3)
         void window.clinder.dismiss(top.id)
       } else if (e.key === 'g' || e.key === 'G') void window.clinder.focusSession(top.sessionKey)
@@ -231,6 +234,19 @@ export function CardDeck({
             >
               <span className="sheet-n">d</span>
               <span>skip for now</span>
+            </button>
+            <button
+              className="sheet-option muted"
+              onClick={() => {
+                setExitDir(3)
+                void window.clinder.toggleMute(top.sessionKey)
+              }}
+            >
+              <span className="sheet-n">m</span>
+              <span>
+                mute this project
+                <em>stays on the board, deals no more cards — unmute from the board</em>
+              </span>
             </button>
           </div>
         </div>

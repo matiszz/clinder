@@ -69,7 +69,7 @@ If the alias the remote box reports isn't the one that actually reaches it
 `~/.clinder/config.json` so answers ride the working route:
 
 ```json
-"sshAlias": { "OpencClaw-EC2": "OpencClaw-EC2-tunnel" }
+"sshAlias": { "my-box": "my-box-tunnel" }
 ```
 
 ## Using it
@@ -103,4 +103,4 @@ node bin/clinder.mjs uninstall     # removes hooks (local); same command on the 
 
 ## Credits
 
-The design pass follows [emilkowalski/skills](https://github.com/emilkowalski/skills) `apple-design` (MIT), vendored at `.claude/skills/apple-design/`.
+The design pass follows [emilkowalski/skills](https://github.com/emilkowalski/skills) `apple-design` (MIT).

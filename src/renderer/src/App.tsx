@@ -66,6 +66,19 @@ export default function App(): React.JSX.Element {
   const cards = useMemo(() => pendingCards(state), [state])
   const toggleDnd = useCallback(() => void window.clinder.toggleDnd(), [])
 
+  // Esc hides the panel from the quiet/board state; with a card up the deck
+  // owns the keyboard (its Esc closes the sheet first, then hides).
+  useEffect(() => {
+    if (cards.length > 0) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      if (showDebug) setShowDebug(false)
+      else void window.clinder.hide()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [cards.length, showDebug])
+
   const sessions = useMemo(
     () =>
       Object.values(state.sessions)

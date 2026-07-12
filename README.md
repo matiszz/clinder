@@ -64,6 +64,14 @@ Host <ssh-alias>
 Reconnect your ssh sessions and verify from the remote box:
 `node ~/.clinder/bin/clinder.mjs doctor --send-test`.
 
+If the alias the remote box reports isn't the one that actually reaches it
+(e.g. you connect through an EC2 Instance Connect alias), map it in
+`~/.clinder/config.json` so answers ride the working route:
+
+```json
+"sshAlias": { "OpencClaw-EC2": "OpencClaw-EC2-tunnel" }
+```
+
 ## Using it
 
 | | |

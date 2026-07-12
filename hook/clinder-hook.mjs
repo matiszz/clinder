@@ -80,7 +80,8 @@ function extractTail(file) {
     fd = fs.openSync(file, 'r')
     fs.readSync(fd, buf, 0, buf.length, readFrom)
 
-    const lines = buf.toString('utf8').split('\n').filter(Boolean)
+    const raw = buf.toString('utf8')
+    const lines = raw.split('\n').filter(Boolean)
     if (readFrom > 0) lines.shift() // first line is probably clipped
 
     let lastAssistantText
@@ -123,13 +124,34 @@ function extractTail(file) {
       }
     }
 
-    return { lastAssistantText, recentTools, firstUserPrompt, mtimeMs: stat.mtimeMs }
+    return {
+      lastAssistantText,
+      recentTools,
+      firstUserPrompt,
+      mtimeMs: stat.mtimeMs,
+      // no trailing newline = a line is mid-append right now
+      clipped: !raw.endsWith('\n')
+    }
   } catch (err) {
     debug('tail failed:', err.message)
     return undefined
   } finally {
     if (fd !== undefined) fs.closeSync(fd)
   }
+}
+
+// Stop can fire while the final assistant message is still being appended to
+// the transcript; an immediate read then captures the *previous* message.
+// Wait for the file to sit still briefly before trusting the tail.
+async function extractTailSettled(file) {
+  const deadline = Date.now() + 1000
+  let tail = extractTail(file)
+  while (Date.now() < deadline) {
+    if (tail && !tail.clipped && Date.now() - tail.mtimeMs >= 200) break
+    await new Promise((r) => setTimeout(r, 150))
+    tail = extractTail(file)
+  }
+  return tail
 }
 
 function detectHost() {
@@ -165,7 +187,14 @@ async function main() {
   }
 
   const tp = transcriptPath(event)
-  if (tp) envelope.tail = extractTail(tp)
+  if (tp) {
+    // Only end-of-turn events race the final transcript write; blocking
+    // prompts (questions/permissions) shouldn't pay the settle latency.
+    const name = event.hook_event_name
+    const settle = name === 'Stop' || name === 'SubagentStop' || name === 'Notification'
+    envelope.tail = settle ? await extractTailSettled(tp) : extractTail(tp)
+    if (envelope.tail) delete envelope.tail.clipped
+  }
 
   const token = process.env.CLINDER_TOKEN || readFileTrim(clinderPath('token'))
 

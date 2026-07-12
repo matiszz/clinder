@@ -81,7 +81,7 @@ function shellQuote(s: string): string {
   return "'" + s.replace(/'/g, "'\\''") + "'"
 }
 
-async function tmuxSend(session: Session, keyArgs: string[]): Promise<void> {
+async function tmuxSend(session: Session, keyArgs: string[], sshDest: string): Promise<void> {
   const pane = session.tmuxPane!
   if (session.remote) {
     // ssh joins args with spaces and runs them through the remote shell — quote each.
@@ -92,7 +92,7 @@ async function tmuxSend(session: Session, keyArgs: string[]): Promise<void> {
       // the user's config adds the clinder RemoteForward to this host; a
       // second connection would collide with the live tunnel — don't forward
       '-o', 'ClearAllForwardings=yes',
-      session.host,
+      sshDest,
       remoteCmd
     ])
   } else {
@@ -105,10 +105,16 @@ async function tmuxSend(session: Session, keyArgs: string[]): Promise<void> {
 export interface InjectorConfig {
   /** Whether picking a numbered option needs a trailing Enter (calibrated per prompt UI). */
   enterAfterDigit: boolean
+  /** Maps an event host name to the ssh destination that actually reaches it. */
+  sshDest: (host: string) => string
 }
 
 export class Injector {
-  constructor(public config: InjectorConfig = { enterAfterDigit: false }) {}
+  constructor(public config: InjectorConfig = { enterAfterDigit: false, sshDest: (h) => h }) {}
+
+  private sshDest(session: Session): string {
+    return this.config.sshDest(session.host)
+  }
 
   /** Types the given action into the session's terminal. Throws with a readable message on failure. */
   async inject(session: Session, action: InjectAction): Promise<void> {
@@ -126,7 +132,7 @@ export class Injector {
     }
 
     if (action.type === 'key') {
-      if (viaTmux) await tmuxSend(session, [action.key === 'enter' ? 'Enter' : 'Escape'])
+      if (viaTmux) await tmuxSend(session, [action.key === 'enter' ? 'Enter' : 'Escape'], this.sshDest(session))
       else await itermKey(itermUuid(session.itermSession!), action.key)
       return
     }
@@ -134,10 +140,11 @@ export class Injector {
     if (action.type === 'option') {
       const digit = String(action.index)
       if (viaTmux) {
-        await tmuxSend(session, ['-l', '--', digit])
+        const dest = this.sshDest(session)
+        await tmuxSend(session, ['-l', '--', digit], dest)
         if (this.config.enterAfterDigit) {
           await sleep(150)
-          await tmuxSend(session, ['Enter'])
+          await tmuxSend(session, ['Enter'], dest)
         }
       } else {
         const uuid = itermUuid(session.itermSession!)
@@ -154,9 +161,10 @@ export class Injector {
       const text = action.text.replace(/[\r\n]+/g, ' ').trim()
       if (!text) throw new Error('empty text')
       if (viaTmux) {
-        await tmuxSend(session, ['-l', '--', text])
+        const dest = this.sshDest(session)
+        await tmuxSend(session, ['-l', '--', text], dest)
         await sleep(200) // let the TUI ingest the burst before submitting
-        await tmuxSend(session, ['Enter'])
+        await tmuxSend(session, ['Enter'], dest)
       } else {
         const uuid = itermUuid(session.itermSession!)
         await itermWrite(uuid, text, false)
@@ -177,7 +185,7 @@ export class Injector {
       // Open a fresh iTerm2 window attached to the tmux session that owns the pane.
       const pane = session.tmuxPane
       const inner = `S=$(tmux display-message -p -t "${pane}" "#S"); tmux select-window -t "${pane}"; tmux select-pane -t "${pane}"; exec tmux attach -t "$S"`
-      const sshCmd = `ssh -t -o ClearAllForwardings=yes ${session.host} ${shellQuote(inner)}`
+      const sshCmd = `ssh -t -o ClearAllForwardings=yes ${this.sshDest(session)} ${shellQuote(inner)}`
       const script = `
 tell application "iTerm2"
   create window with default profile command ${appleScriptString(sshCmd)}

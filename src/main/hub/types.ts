@@ -59,6 +59,9 @@ export interface Card {
   resolution?: string // label of what was picked
   error?: string // injection failure note
   raw?: RawHookEvent
+  /** idle cards: the transcript text this card was built from — lets a later
+      event with a fresher tail detect and heal a stale card */
+  tailText?: string
 }
 
 export interface Session {

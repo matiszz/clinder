@@ -15,6 +15,10 @@ interface Config {
       so muting survives session restarts */
   muted: string[]
   loginItemInitialized?: boolean
+  /** event host name → ssh destination for reaching it, when they differ
+      (e.g. injection must ride an Instance Connect alias while the plain
+      alias's public IP is unreachable) */
+  sshAlias?: Record<string, string>
 }
 
 export function clinderDir(): string {
@@ -100,6 +104,10 @@ export class Store extends EventEmitter {
     }
     this.changed()
     return muted
+  }
+
+  sshAliasFor(host: string): string {
+    return this.config.sshAlias?.[host] ?? host
   }
 
   get loginItemInitialized(): boolean {
@@ -253,6 +261,23 @@ export class Store extends EventEmitter {
     c.error = error
     c.status = 'pending' // keep it around so the user can retry / go to terminal
     this.changed()
+  }
+
+  /** The transcript tail can lag Stop — the final assistant message may still
+      be mid-write when the hook reads it. When a later event carries fresher
+      text, heal the pending idle card in place instead of leaving the user
+      looking at the second-to-last message. Returns the card if it changed. */
+  refreshIdleCard(sessionKey: string, tailText: string, options: Card['options']): Card | null {
+    const c = this.cards.find(
+      (x) => x.sessionKey === sessionKey && x.status === 'pending' && x.kind === 'idle'
+    )
+    if (!c || c.tailText === tailText) return null
+    c.tailText = tailText
+    c.detail = tailText.slice(0, 600)
+    c.recap = undefined // stale — the llm layer recomputes it
+    c.options = options // stale suggestions too; placeholders until Haiku answers
+    this.changed()
+    return c
   }
 
   setCardRecap(id: string, recap: string): void {

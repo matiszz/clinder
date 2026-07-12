@@ -22,23 +22,32 @@ function main(): void {
   let tray: Tray | null = null
 
   const store = new Store()
-  const injector = new Injector()
+  const injector = new Injector({ enterAfterDigit: false, sshDest: (h) => store.sshAliasFor(h) })
   const llm = new Llm(store)
 
-  const mapper = new EventMapper(store, (card, session) => {
-    llm.nameSession(session)
-    llm.recapCard(card, session)
-    llm.suggestNextSteps(card, session)
+  const mapper = new EventMapper(
+    store,
+    (card, session) => {
+      llm.nameSession(session)
+      llm.recapCard(card, session)
+      llm.suggestNextSteps(card, session)
 
-    // Slide in without stealing focus — only when the queue starts, or for
-    // things that block a session (questions/permissions). Idle cards pile
-    // up quietly behind the badge.
-    const pending = store.pendingCards().length
-    if (!store.dnd && panel && !panel.isVisible() && (pending === 1 || card.kind !== 'idle')) {
-      positionTopRight(panel)
-      panel.showInactive()
+      // Slide in without stealing focus — only when the queue starts, or for
+      // things that block a session (questions/permissions). Idle cards pile
+      // up quietly behind the badge.
+      const pending = store.pendingCards().length
+      if (!store.dnd && panel && !panel.isVisible() && (pending === 1 || card.kind !== 'idle')) {
+        positionTopRight(panel)
+        panel.showInactive()
+      }
+    },
+    (card, session) => {
+      // A pending card healed with fresher transcript text: same card, new
+      // content — recompute the soft parts quietly, never pop the panel.
+      llm.recapCard(card, session)
+      llm.suggestNextSteps(card, session)
     }
-  })
+  )
 
   const answerCard = async (
     cardId: string,

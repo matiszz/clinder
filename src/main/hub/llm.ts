@@ -122,6 +122,7 @@ export class Llm {
   /** Fill in the plain-language recap on a card. */
   recapCard(card: Card, session: Session): void {
     const tail = session.lastTail
+    const sourceText = tail?.lastAssistantText
     const ctx = [
       `project: ${session.cwd}`,
       tail?.recentTools?.length ? `recent tools used: ${tail.recentTools.join(', ')}` : '',
@@ -135,11 +136,16 @@ export class Llm {
     this.enqueue(async () => {
       const fresh = this.store.getCard(card.id)
       if (!fresh || fresh.status !== 'pending') return
+      // The card healed with fresher text since this job was queued — a newer
+      // recap job is already behind us; don't overwrite it with stale prose.
+      if (fresh.tailText && fresh.tailText !== sourceText) return
       const out = await this.ask(
         `Summarize for a busy developer glancing at a notification card. Plain language, no jargon they didn't write themselves.\n${ctx}\n\n` +
           `Reply with ONLY JSON: {"recap": "<1-2 sentences: what the agent just did and what it's waiting on>"}`
       )
       if (typeof out.recap === 'string' && out.recap.trim()) {
+        const live = this.store.getCard(card.id)
+        if (live?.tailText && live.tailText !== sourceText) return // healed mid-flight
         this.store.setCardRecap(card.id, out.recap.trim().slice(0, 400))
       }
     })
@@ -154,6 +160,7 @@ export class Llm {
     this.enqueue(async () => {
       const fresh = this.store.getCard(card.id)
       if (!fresh || fresh.status !== 'pending') return
+      if (fresh.tailText && fresh.tailText !== lastText) return // healed — newer job queued
       const out = await this.ask(
         `A coding agent finished a turn and is waiting. Based on its last message, propose the 2-3 most likely things its human would say next.\n` +
           `Last message:\n${lastText.slice(0, 1500)}\n\n` +
@@ -167,6 +174,7 @@ export class Llm {
 
       const current = this.store.getCard(card.id)
       if (!current || current.status !== 'pending') return
+      if (current.tailText && current.tailText !== lastText) return // healed mid-flight
       const suggested: CardOption[] = suggestions.map((s, i) => ({
         key: `sug${i}`,
         label: s.trim().slice(0, 60),

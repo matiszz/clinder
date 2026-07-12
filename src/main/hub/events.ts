@@ -9,7 +9,8 @@ import { newId, Store } from './store'
 export class EventMapper {
   constructor(
     private store: Store,
-    private onNewCard: (card: Card, session: Session) => void
+    private onNewCard: (card: Card, session: Session) => void,
+    private onCardRefreshed: (card: Card, session: Session) => void
   ) {}
 
   handle(envelope: HookEnvelope): void {
@@ -140,12 +141,6 @@ export class EventMapper {
     // A pending question/permission card is more specific than "turn ended" — keep it.
     if (this.store.hasPendingCardOfKind(session.key, ['question', 'permission'])) return
 
-    const options: CardOption[] = [
-      // LLM suggestions replace these placeholders asynchronously (llm.ts).
-      { key: 'custom', label: 'type my own…', action: { type: 'text', text: '' } },
-      { key: 'focus', label: 'go to terminal', action: { type: 'focus' } }
-    ]
-
     this.push(session, {
       id: newId(),
       sessionKey: session.key,
@@ -153,8 +148,9 @@ export class EventMapper {
       createdAt: Date.now(),
       title: why,
       detail: session.lastTail?.lastAssistantText?.slice(0, 600),
-      options,
-      status: 'pending'
+      options: idleOptions(),
+      status: 'pending',
+      tailText: session.lastTail?.lastAssistantText
     })
   }
 
@@ -162,9 +158,30 @@ export class EventMapper {
     const msg = String(ev.message ?? 'is waiting for you')
     // Permission notifications duplicate PermissionRequest; input-idle duplicates Stop.
     if (this.store.hasPendingCardOfKind(session.key, ['question', 'permission'])) return
-    if (this.store.hasPendingCardOfKind(session.key, ['idle'])) return
+    if (this.store.hasPendingCardOfKind(session.key, ['idle'])) {
+      // The Stop that dealt this card may have read the transcript before the
+      // final message landed — this event's tail is a minute fresher.
+      this.refreshIdleCard(session)
+      return
+    }
     this.idleCard(session, msg)
   }
+
+  private refreshIdleCard(session: Session): void {
+    if (this.store.isMutedSession(session)) return
+    const text = session.lastTail?.lastAssistantText
+    if (!text) return
+    const card = this.store.refreshIdleCard(session.key, text, idleOptions())
+    if (card) this.onCardRefreshed(card, session)
+  }
+}
+
+function idleOptions(): CardOption[] {
+  return [
+    // LLM suggestions replace these placeholders asynchronously (llm.ts).
+    { key: 'custom', label: 'type my own…', action: { type: 'text', text: '' } },
+    { key: 'focus', label: 'go to terminal', action: { type: 'focus' } }
+  ]
 }
 
 export function describeToolInput(tool: string, input: any): string {
